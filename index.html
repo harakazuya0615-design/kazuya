@@ -48,6 +48,47 @@
   }
   .tab-btn:hover:not(.active) { background: rgba(255,255,255,0.1); }
 
+  .member-bar { display: flex; align-items: center; gap: 6px; }
+  .member-select {
+    padding: 7px 12px;
+    border: 2px solid #55efc4;
+    background: rgba(255,255,255,0.08);
+    color: white;
+    border-radius: 20px;
+    font-size: 14px;
+    max-width: 180px;
+    cursor: pointer;
+  }
+  .member-select option { color: #222; }
+  .member-btn {
+    padding: 7px 12px;
+    border: 2px solid rgba(85,239,196,0.6);
+    background: transparent;
+    color: white;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .member-btn:hover { background: rgba(255,255,255,0.1); }
+  .member-list { list-style: none; margin-bottom: 14px; }
+  .member-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 0; border-bottom: 1px solid #eee;
+  }
+  .member-item input {
+    flex: 1; min-width: 0; padding: 7px 10px;
+    border: 1.5px solid #ddd; border-radius: 8px; font-size: 14px; outline: none;
+  }
+  .member-item input:focus { border-color: #0f3460; }
+  .member-item .cur { font-size: 11px; color: #00b894; font-weight: 700; white-space: nowrap; }
+  .member-item button { flex: none; padding: 6px 12px; font-size: 12px; }
+  .member-add button { flex: none; }
+  .member-add { display: flex; gap: 6px; }
+  .member-add input {
+    flex: 1; min-width: 0; padding: 8px 10px;
+    border: 1.5px solid #ddd; border-radius: 8px; font-size: 14px; outline: none;
+  }
+
   /* Main layout */
   .container {
     max-width: 1200px;
@@ -491,6 +532,10 @@
 
 <header>
   <h1>勤怠<span>管理</span>アプリ</h1>
+  <div class="member-bar">
+    <select class="member-select" id="member-select" onchange="switchMember(this.value)" aria-label="表示するメンバー"></select>
+    <button class="member-btn" onclick="openMemberModal()">👥 メンバー</button>
+  </div>
   <div class="tab-btns">
     <button class="tab-btn active" onclick="switchView('monthly')">月間</button>
     <button class="tab-btn" onclick="switchView('yearly')">年間</button>
@@ -595,7 +640,7 @@
 <!-- Settings Modal -->
 <div class="modal-overlay" id="settings-overlay" onclick="closeSettingsIfOutside(event)">
   <div class="modal" style="width:420px;max-height:90vh;overflow-y:auto">
-    <h3>給与<span> 設定</span></h3>
+    <h3>給与<span> 設定</span> <small id="settings-member-name" style="font-size:13px;color:#00b894;font-weight:600"></small></h3>
     <p style="font-size:12px;color:#666;margin-bottom:16px;line-height:1.5">
       時給制 or 月給制を選んで設定してください。残業・休日労働は自動計算されます。
     </p>
@@ -610,8 +655,16 @@
 
     <div id="hourly-fields">
       <div class="form-row">
-        <label>時給 (円)</label>
+        <label>基本の時給 (円)</label>
         <input type="number" id="s-hourly" placeholder="1200" min="0" step="10">
+      </div>
+      <div class="form-row">
+        <label>月ごとの時給変更</label>
+        <div style="font-size:11px;color:#888;margin-bottom:6px;line-height:1.5">
+          指定した月から、次の変更までその時給を使います。登録がない月は上の時給です。
+        </div>
+        <div id="hourly-changes"></div>
+        <button type="button" class="btn btn-cancel" onclick="addHourlyChangeRow()" style="padding:7px 12px;font-size:12px;width:100%">＋ 時給の変更を追加</button>
       </div>
     </div>
 
@@ -626,17 +679,6 @@
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div class="form-row">
-        <label>残業倍率</label>
-        <input type="number" id="s-ot-rate" placeholder="1.25" min="1" step="0.05">
-      </div>
-      <div class="form-row">
-        <label>休日労働倍率</label>
-        <input type="number" id="s-hol-rate" placeholder="1.35" min="1" step="0.05">
-      </div>
-    </div>
-
     <div class="form-row">
       <label>交通費 (1出勤あたり・円)</label>
       <input type="number" id="s-transport" placeholder="0" min="0" step="10">
@@ -648,8 +690,7 @@
     </div>
 
     <div style="background:#fffbea;padding:10px;border-radius:8px;font-size:11px;color:#7a5e00;line-height:1.6;margin-top:8px">
-      💡 残業は所定労働時間を超えた分に倍率を適用<br>
-      💡 休日労働は status=「祝日・休日」の日に時間を入力した場合に適用<br>
+      💡 残業・休日労働も通常と同じ時給で計算（割増なし）<br>
       💡 控除（税・保険）は計算されません（額面ベース）
     </div>
 
@@ -661,6 +702,25 @@
 </div>
 
 <!-- Sync Modal -->
+<!-- Member Modal -->
+<div class="modal-overlay" id="member-overlay" onclick="closeMemberIfOutside(event)">
+  <div class="modal" style="width:420px;max-height:90vh;overflow-y:auto">
+    <h3>メンバー<span> 管理</span></h3>
+    <p style="font-size:12px;color:#666;margin-bottom:14px;line-height:1.5">
+      勤怠と給与設定はメンバーごとに別々に保存されます。名前を書き換えると自動で保存されます。
+    </p>
+    <ul class="member-list" id="member-list"></ul>
+    <div class="member-add">
+      <input type="text" id="member-new-name" placeholder="新しいメンバーの名前" maxlength="30"
+             onkeydown="if(event.key==='Enter')addMember()">
+      <button class="btn btn-primary" onclick="addMember()" style="padding:8px 14px">追加</button>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-cancel" onclick="closeMemberModal()">閉じる</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="sync-overlay" onclick="closeSyncIfOutside(event)">
   <div class="modal" style="width:420px">
     <h3>データ<span> 同期</span></h3>
@@ -736,12 +796,51 @@ let curMonth = today.getMonth(); // 0-indexed
 let viewYear = curYear;
 let modalDate = null; // "YYYY-MM-DD"
 
+// ── Members ────────────────────────────────────────
+// members: [{id, name, updatedAt}] / 勤怠は attendance_<id>、給与設定は salary_settings_<id> に保存
+function loadMembers() {
+  try { return JSON.parse(localStorage.getItem('members') || '[]'); } catch(e) { return []; }
+}
+function saveMembers(list) {
+  localStorage.setItem('members', JSON.stringify(list));
+}
+function newMemberId() {
+  return 'm' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+}
+function initMembers() {
+  let list = loadMembers();
+  if (list.length === 0) {
+    // 旧バージョン（1人用）のデータを最初のメンバーに引き継ぐ
+    list = [{ id: 'm1', name: '自分', updatedAt: '' }];
+    saveMembers(list);
+    const oldData = localStorage.getItem('attendance');
+    if (oldData && !localStorage.getItem('attendance_m1')) localStorage.setItem('attendance_m1', oldData);
+    const oldSettings = localStorage.getItem('salary_settings');
+    if (oldSettings && !localStorage.getItem('salary_settings_m1')) localStorage.setItem('salary_settings_m1', oldSettings);
+  }
+  const cur = localStorage.getItem('current_member');
+  if (!list.some(m => m.id === cur)) localStorage.setItem('current_member', list[0].id);
+}
+initMembers();
+function currentMemberId() {
+  return localStorage.getItem('current_member');
+}
+function currentMember() {
+  return loadMembers().find(m => m.id === currentMemberId());
+}
+
 // Storage helpers
+function loadMemberData(id) {
+  try { return JSON.parse(localStorage.getItem('attendance_' + id) || '{}'); } catch(e) { return {}; }
+}
+function saveMemberData(id, data) {
+  localStorage.setItem('attendance_' + id, JSON.stringify(data));
+}
 function loadData() {
-  return JSON.parse(localStorage.getItem('attendance') || '{}');
+  return loadMemberData(currentMemberId());
 }
 function saveData(data) {
-  localStorage.setItem('attendance', JSON.stringify(data));
+  saveMemberData(currentMemberId(), data);
 }
 function getRecord(dateStr) {
   return loadData()[dateStr] || null;
@@ -831,7 +930,7 @@ function renderMonthly() {
   // Salary card
   const salEl = document.getElementById('salary-card');
   if (sal.total > 0 || sal.settings.hourly > 0 || sal.settings.monthly > 0) {
-    const baseLabel = sal.settings.mode === 'monthly' ? '基本給' : '基本給(時給×時間)';
+    const baseLabel = sal.settings.mode === 'monthly' ? '基本給' : `基本給(時給 ${fmtYen(sal.settings.hourly)} × 時間)`;
     salEl.style.display = 'block';
     salEl.innerHTML = `
       <div class="sal-header">
@@ -841,8 +940,8 @@ function renderMonthly() {
       <div class="sal-breakdown">
         <div class="sal-row"><span>${baseLabel}</span><span>${fmtYen(sal.settings.mode === 'monthly' ? sal.base : sal.regular)}</span></div>
         ${sal.settings.mode === 'monthly' && sal.regular > 0 ? `<div class="sal-row" style="display:none"><span>時給分</span><span>${fmtYen(sal.regular)}</span></div>` : ''}
-        <div class="sal-row"><span>残業手当 (${fmtHours(sal.otHours)} × ${sal.settings.otRate})</span><span>${fmtYen(sal.overtime)}</span></div>
-        ${sal.holiday > 0 ? `<div class="sal-row"><span>休日労働手当</span><span>${fmtYen(sal.holiday)}</span></div>` : ''}
+        <div class="sal-row"><span>残業分 (${fmtHours(sal.otHours)})</span><span>${fmtYen(sal.overtime)}</span></div>
+        ${sal.holiday > 0 ? `<div class="sal-row"><span>休日労働分</span><span>${fmtYen(sal.holiday)}</span></div>` : ''}
         ${sal.transport > 0 ? `<div class="sal-row"><span>交通費</span><span>${fmtYen(sal.transport)}</span></div>` : ''}
         <div class="sal-row sal-sub"><span>総労働時間</span><span>${fmtHours(sal.totalWH)}</span></div>
       </div>
@@ -1133,9 +1232,24 @@ function showToast(msg, type='') {
 }
 
 // ── Sync (Export / Import) ─────────────────────────
+// 全メンバーの勤怠と給与設定をまとめた書き出しデータ (version 2)
+function buildPayload() {
+  return {
+    app: 'attendance',
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    members: loadMembers().map(m => {
+      let settings = null;
+      try { settings = JSON.parse(localStorage.getItem('salary_settings_' + m.id) || 'null'); } catch(e) {}
+      return { id: m.id, name: m.name, updatedAt: m.updatedAt || '', records: loadMemberData(m.id), settings };
+    })
+  };
+}
+
 function openSyncModal() {
-  const data = loadData();
-  document.getElementById('record-count').textContent = Object.keys(data).length;
+  const members = loadMembers();
+  const total = members.reduce((n, m) => n + Object.keys(loadMemberData(m.id)).length, 0);
+  document.getElementById('record-count').textContent = `${total}（${members.length}人分）`;
   document.getElementById('import-text').value = '';
   document.getElementById('sync-overlay').classList.add('open');
 }
@@ -1147,14 +1261,7 @@ function closeSyncIfOutside(e) {
 }
 
 function exportJSON() {
-  const data = loadData();
-  const payload = {
-    app: 'attendance',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    records: data
-  };
-  const json = JSON.stringify(payload, null, 2);
+  const json = JSON.stringify(buildPayload(), null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1169,9 +1276,7 @@ function exportJSON() {
 }
 
 async function copyJSON() {
-  const data = loadData();
-  const payload = { app:'attendance', version:1, exportedAt:new Date().toISOString(), records:data };
-  const json = JSON.stringify(payload);
+  const json = JSON.stringify(buildPayload());
   try {
     await navigator.clipboard.writeText(json);
     showToast('クリップボードにコピーしました', 'success');
@@ -1214,7 +1319,77 @@ function importPasted(mode) {
   }
 }
 
+function isDateKey(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }
+
+// 1人分の記録を統合（同じ日付は updatedAt が新しい方を優先）。[追加数, 更新数] を返す
+function mergeRecords(current, incoming) {
+  let added = 0, updated = 0;
+  Object.keys(incoming).filter(isDateKey).forEach(k => {
+    const incRec = incoming[k];
+    const curRec = current[k];
+    if (!curRec) { current[k] = incRec; added++; }
+    else if ((incRec.updatedAt || '') >= (curRec.updatedAt || '')) { current[k] = incRec; updated++; }
+  });
+  return [added, updated];
+}
+
+// 複数人形式 (version 2) の読み込み
+function applyImportMembers(incomingMembers, mode) {
+  const valid = incomingMembers.filter(m => m && m.id && m.name);
+  if (valid.length === 0) { showToast('メンバーのデータが見つかりません'); return; }
+
+  if (mode === 'replace') {
+    const total = valid.reduce((n, m) => n + Object.keys(m.records || {}).filter(isDateKey).length, 0);
+    if (!confirm(`現在の全メンバーのデータを削除して、${valid.length}人・${total}件のデータで置き換えますか？`)) return;
+    loadMembers().forEach(m => {
+      localStorage.removeItem('attendance_' + m.id);
+      localStorage.removeItem('salary_settings_' + m.id);
+    });
+    saveMembers(valid.map(m => ({ id: m.id, name: m.name, updatedAt: m.updatedAt || '' })));
+    valid.forEach(m => {
+      const recs = {};
+      Object.keys(m.records || {}).filter(isDateKey).forEach(k => recs[k] = m.records[k]);
+      saveMemberData(m.id, recs);
+      if (m.settings) localStorage.setItem('salary_settings_' + m.id, JSON.stringify(m.settings));
+    });
+    if (!valid.some(m => m.id === currentMemberId())) localStorage.setItem('current_member', valid[0].id);
+    showToast(`${valid.length}人分をインポートしました`, 'success');
+  } else {
+    const list = loadMembers();
+    let added = 0, updated = 0, newMembers = 0;
+    valid.forEach(inc => {
+      let m = list.find(x => x.id === inc.id);
+      if (!m) {
+        m = { id: inc.id, name: inc.name, updatedAt: inc.updatedAt || '' };
+        list.push(m);
+        newMembers++;
+      } else if ((inc.updatedAt || '') > (m.updatedAt || '')) {
+        m.name = inc.name;
+        m.updatedAt = inc.updatedAt;
+      }
+      const cur = loadMemberData(inc.id);
+      const [a, u] = mergeRecords(cur, inc.records || {});
+      added += a; updated += u;
+      saveMemberData(inc.id, cur);
+      if (inc.settings) {
+        let curSet = null;
+        try { curSet = JSON.parse(localStorage.getItem('salary_settings_' + inc.id) || 'null'); } catch(e) {}
+        if (!curSet || (inc.settings.updatedAt || '') > (curSet.updatedAt || '')) {
+          localStorage.setItem('salary_settings_' + inc.id, JSON.stringify(inc.settings));
+        }
+      }
+    });
+    saveMembers(list);
+    showToast(`${newMembers > 0 ? `メンバー追加 ${newMembers}人 / ` : ''}追加 ${added}件 / 更新 ${updated}件`, 'success');
+  }
+  closeSyncModal();
+  renderMemberSelect();
+  renderCurrent();
+}
+
 function applyImport(obj, mode) {
+  if (obj && Array.isArray(obj.members)) { applyImportMembers(obj.members, mode); return; }
+  // 旧形式（1人分）: 表示中のメンバーに読み込む
   // Accept either { records: {...} } or raw {...}
   let incoming = null;
   if (obj && typeof obj === 'object') {
@@ -1266,18 +1441,18 @@ function loadSettings() {
     hourly: 1200,
     monthly: 250000,
     otHourly: 0,
-    otRate: 1.25,
-    holRate: 1.35,
     transport: 0,
     workHours: 8
   };
   try {
-    const s = JSON.parse(localStorage.getItem('salary_settings') || '{}');
+    const s = JSON.parse(localStorage.getItem('salary_settings_' + currentMemberId()) || '{}');
     return Object.assign(def, s);
   } catch(e) { return def; }
 }
 function saveSettingsData(s) {
-  localStorage.setItem('salary_settings', JSON.stringify(s));
+  s.updatedAt = new Date().toISOString();
+  localStorage.setItem('salary_settings_' + currentMemberId(), JSON.stringify(s));
+  scheduleAutoSync();
 }
 
 function openSettingsModal() {
@@ -1286,10 +1461,14 @@ function openSettingsModal() {
   document.getElementById('s-hourly').value = s.hourly || '';
   document.getElementById('s-monthly').value = s.monthly || '';
   document.getElementById('s-ot-hourly').value = s.otHourly || '';
-  document.getElementById('s-ot-rate').value = s.otRate;
-  document.getElementById('s-hol-rate').value = s.holRate;
   document.getElementById('s-transport').value = s.transport || 0;
   document.getElementById('s-work-hours').value = s.workHours;
+  const mem = currentMember();
+  document.getElementById('settings-member-name').textContent = mem ? `👤 ${mem.name}` : '';
+  const box = document.getElementById('hourly-changes');
+  box.innerHTML = '';
+  (s.hourlyChanges || []).slice().sort((a, b) => a.from < b.from ? -1 : 1)
+    .forEach(c => addHourlyChangeRow(c.from, c.hourly));
   toggleSalaryMode();
   document.getElementById('settings-overlay').classList.add('open');
 }
@@ -1304,14 +1483,35 @@ function toggleSalaryMode() {
   document.getElementById('hourly-fields').style.display = m === 'hourly' ? 'block' : 'none';
   document.getElementById('monthly-fields').style.display = m === 'monthly' ? 'block' : 'none';
 }
+function addHourlyChangeRow(from, hourly) {
+  const row = document.createElement('div');
+  row.className = 'hourly-change-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
+  const defFrom = from || `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
+  row.innerHTML = `
+    <input type="month" class="hc-from" value="${defFrom}" style="flex:1;min-width:0" aria-label="適用開始月">
+    <span style="font-size:12px;color:#666;white-space:nowrap">から</span>
+    <input type="number" class="hc-hourly" value="${hourly || ''}" placeholder="時給" min="0" step="10" style="flex:1;min-width:0" aria-label="時給（円）">
+    <span style="font-size:12px;color:#666">円</span>
+    <button type="button" class="btn btn-danger" onclick="this.parentElement.remove()" style="flex:none;padding:6px 10px;font-size:12px">削除</button>`;
+  document.getElementById('hourly-changes').appendChild(row);
+}
+function readHourlyChanges() {
+  const byMonth = {};
+  document.querySelectorAll('#hourly-changes .hourly-change-row').forEach(r => {
+    const from = r.querySelector('.hc-from').value;
+    const hourly = parseFloat(r.querySelector('.hc-hourly').value);
+    if (/^\d{4}-\d{2}$/.test(from) && hourly > 0) byMonth[from] = hourly; // 同じ月は後の行を優先
+  });
+  return Object.keys(byMonth).sort().map(from => ({ from, hourly: byMonth[from] }));
+}
 function saveSettings() {
   const s = {
+    hourlyChanges: readHourlyChanges(),
     mode: document.getElementById('s-mode').value,
     hourly: parseFloat(document.getElementById('s-hourly').value) || 0,
     monthly: parseFloat(document.getElementById('s-monthly').value) || 0,
     otHourly: parseFloat(document.getElementById('s-ot-hourly').value) || 0,
-    otRate: parseFloat(document.getElementById('s-ot-rate').value) || 1.25,
-    holRate: parseFloat(document.getElementById('s-hol-rate').value) || 1.35,
     transport: parseFloat(document.getElementById('s-transport').value) || 0,
     workHours: parseFloat(document.getElementById('s-work-hours').value) || 8
   };
@@ -1336,7 +1536,7 @@ function calcDaySalary(rec, settings) {
   let regular = 0, overtime = 0, holiday = 0, transport = 0;
 
   if (isHolWork) {
-    holiday = wh * otHourlyEffective * settings.holRate;
+    holiday = wh * otHourlyEffective;
     transport = settings.transport;
   } else {
     const reg = Math.min(wh, settings.workHours);
@@ -1344,7 +1544,7 @@ function calcDaySalary(rec, settings) {
     if (settings.mode === 'hourly') {
       regular = reg * settings.hourly;
     }
-    overtime = ot * otHourlyEffective * settings.otRate;
+    overtime = ot * otHourlyEffective;
     transport = settings.transport;
   }
   return {
@@ -1358,8 +1558,20 @@ function calcDaySalary(rec, settings) {
 }
 
 // Calculate salary for a month
+// 指定月に適用される時給: 「〇月から」の登録のうち、その月以前で一番新しいもの。なければ基本の時給
+function hourlyForMonth(settings, year, month) {
+  const ym = `${year}-${String(month + 1).padStart(2, '0')}`;
+  let rate = settings.hourly;
+  let from = '';
+  (settings.hourlyChanges || []).forEach(c => {
+    if (c.from && c.from <= ym && c.from >= from) { rate = c.hourly; from = c.from; }
+  });
+  return rate;
+}
+
 function calcMonthSalary(year, month) {
-  const settings = loadSettings();
+  const baseSettings = loadSettings();
+  const settings = Object.assign({}, baseSettings, { hourly: hourlyForMonth(baseSettings, year, month) });
   const data = loadData();
   const days = new Date(year, month + 1, 0).getDate();
   let regular = 0, overtime = 0, holiday = 0, transport = 0, totalWH = 0, otHours = 0;
@@ -1475,13 +1687,7 @@ async function findDriveFile() {
 }
 
 async function driveUploadCore(silent) {
-  const records = loadData();
-  const payload = {
-    app: 'attendance', version: 1,
-    exportedAt: new Date().toISOString(),
-    records
-  };
-  const content = JSON.stringify(payload, null, 2);
+  const content = JSON.stringify(buildPayload(), null, 2);
 
   let target = driveFileId;
   if (!target) {
@@ -1683,7 +1889,98 @@ const _gsiCheck = setInterval(() => {
 document.addEventListener('DOMContentLoaded', tryInitDriveSection);
 if (document.readyState !== 'loading') tryInitDriveSection();
 
+// ── Member UI ──────────────────────────────────────
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function renderMemberSelect() {
+  const sel = document.getElementById('member-select');
+  const cur = currentMemberId();
+  sel.innerHTML = loadMembers().map(m =>
+    `<option value="${escapeHtml(m.id)}"${m.id === cur ? ' selected' : ''}>👤 ${escapeHtml(m.name)}</option>`
+  ).join('');
+}
+function switchMember(id) {
+  if (!loadMembers().some(m => m.id === id)) return;
+  localStorage.setItem('current_member', id);
+  renderMemberSelect();
+  renderCurrent();
+  const m = currentMember();
+  if (m) showToast(`${m.name} に切り替えました`);
+}
+function openMemberModal() {
+  renderMemberList();
+  document.getElementById('member-new-name').value = '';
+  document.getElementById('member-overlay').classList.add('open');
+}
+function closeMemberModal() {
+  document.getElementById('member-overlay').classList.remove('open');
+}
+function closeMemberIfOutside(e) {
+  if (e.target === document.getElementById('member-overlay')) closeMemberModal();
+}
+function renderMemberList() {
+  const list = loadMembers();
+  const cur = currentMemberId();
+  document.getElementById('member-list').innerHTML = list.map(m => {
+    const count = Object.keys(loadMemberData(m.id)).length;
+    return `<li class="member-item">
+      <input type="text" value="${escapeHtml(m.name)}" maxlength="30"
+             onchange="renameMember('${m.id}', this.value)" aria-label="${escapeHtml(m.name)} の名前">
+      <span style="font-size:11px;color:#888;white-space:nowrap">${count}件</span>
+      ${m.id === cur
+        ? '<span class="cur">表示中</span>'
+        : `<button class="btn btn-cancel" onclick="switchMember('${m.id}');renderMemberList()">表示</button>`}
+      <button class="btn btn-danger" onclick="deleteMember('${m.id}')"${list.length <= 1 ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}>削除</button>
+    </li>`;
+  }).join('');
+}
+function addMember() {
+  const input = document.getElementById('member-new-name');
+  const name = input.value.trim();
+  if (!name) { showToast('名前を入力してください'); return; }
+  const list = loadMembers();
+  const id = newMemberId();
+  list.push({ id, name, updatedAt: new Date().toISOString() });
+  saveMembers(list);
+  input.value = '';
+  switchMember(id);
+  renderMemberList();
+  scheduleAutoSync();
+}
+function renameMember(id, name) {
+  name = name.trim();
+  const list = loadMembers();
+  const m = list.find(x => x.id === id);
+  if (!m) return;
+  if (!name) { showToast('名前は空にできません'); renderMemberList(); return; }
+  m.name = name;
+  m.updatedAt = new Date().toISOString();
+  saveMembers(list);
+  renderMemberSelect();
+  renderCurrent();
+  showToast('名前を変更しました', 'success');
+  scheduleAutoSync();
+}
+function deleteMember(id) {
+  const list = loadMembers();
+  if (list.length <= 1) return;
+  const m = list.find(x => x.id === id);
+  if (!m) return;
+  const count = Object.keys(loadMemberData(id)).length;
+  if (!confirm(`「${m.name}」と勤怠記録 ${count}件・給与設定を削除しますか？\n元に戻せません。`)) return;
+  saveMembers(list.filter(x => x.id !== id));
+  localStorage.removeItem('attendance_' + id);
+  localStorage.removeItem('salary_settings_' + id);
+  if (currentMemberId() === id) localStorage.setItem('current_member', loadMembers()[0].id);
+  renderMemberSelect();
+  renderMemberList();
+  renderCurrent();
+  showToast(`${m.name} を削除しました`);
+}
+
 // ── Init ───────────────────────────────────────────
+renderMemberSelect();
 renderMonthly();
 </script>
 </body>
